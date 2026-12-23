@@ -98,7 +98,7 @@ function unlock(){try{if(!ac)ac=new AudioContext();if(ac.state==='suspended')ac.
 // Each species has a distinct silhouette, even while stunned.
 const species={
  bud:{name:'Bud Bug',level:1,points:1000,tip:'Chases through tunnels',art:bug,pal:bp},
- munch:{name:'Munchie',level:3,points:1250,tip:'Eats nugs. They regrow in 3s.',pal:{k:ink,r:'#76dc31',h:'#e4ff69',d:'#148454',w:'#fffce1'},
+ munch:{name:'Munchie',level:3,points:1250,tip:'Each nug eaten costs you 420',pal:{k:ink,r:'#76dc31',h:'#e4ff69',d:'#148454',w:'#fffce1'},
  art:['...kk...kk...','..khhk.khhk..','..krrkkkrrk..','..kwkkkkwwk..','.krwkkrrwkkk.','khrhrrrrrrrdk','khkkkkkkkkkrk','krkwwkkkwwkdk','krkkkkkkkkkdk','.kdrrrrrrrdk.','..kkddddkkk..','.krrkkkkrrrk.']},
  haze:{name:'Haze Ghost',level:5,points:1500,tip:'Floats straight through dirt',pal:{k:'#341458',r:'#b169fc',h:'#f0b7ff',d:'#7d36e6',w:'#fbffab'},
  art:['.....kkk.....','...kkhhhkk...','..khhrrrrrk..','.khrhrrrrrrk.','.khkrrrrrkrk.','.krwkkkkkwrk.','.krwwkkkwwdk.','khrdrkkkrdrdk','krrrdrdrdrdrk','.krdrdrdrddk.','.kdddkdkdddk.','.kdk.kdk.kdk.','..k...k...k..']},
@@ -109,7 +109,7 @@ const species={
  boss:{name:'The Weed Whacker',level:15,points:5000,tip:'Cuts new tunnels toward you',pal:{k:'#100e21',r:'#3d3856',h:'#afb4cd',d:'#fc3158',w:'#fff178',s:'#ffffff'},
  art:['..k....kkk....k..','..hk..khshk..kh..','..khkkrrrrrkkhk..','..krrrrhhrrrrrk..','.krrrkkkkkkkrrrk.','.krkddkkkkkddkrk.','kkhkkwwdkdwwkkhkk','krhrrkkkkkkkrrhrk','khrrkkdddddkkrrhk','kkkrrkkkkkkkrrkkk','..kdkkhkhkhkkdk..','.krrkhshshshkrrk.','khhkkkhkhkhkkkhhk','..kkhkhkhkhkhkk..','....khkhkhkhk....']}
 }
-let crushScore=0, shots=[], sprouts=new Map(), regrown=new Set(), hintTime=0
+let crushScore=0, shots=[], eaten=0, hintTime=0
 function monster(i,kind='bud'){
  return {...actor(i),kind,delay:kind==='munch'?2.5:1,wind:0,aim:-1,meal:-1}
 }
@@ -162,13 +162,13 @@ function guide(){
  }
  c=old
 }
-function remaining(){return buds.size+sprouts.size}
+const NUG_POINTS=420
+function remaining(){return buds.size}
 function goal(){
  const fresh=Object.values(species).find(s=>s.level===level)
  const el=$('#goal')
  el.style.color='#ffdf83'
  if(!remaining())el.textContent='Get back to the van!'
- else if(!buds.size)el.textContent='Wait for the sprouts!'
  else if(fresh&&level>1&&hintTime>0){
    el.textContent=fresh.name+' · '+fresh.tip;el.style.color=fresh.pal.h
  }else el.textContent='Grab all the nugs!'
@@ -187,7 +187,11 @@ function hud(){
  $('#puff').classList.toggle('used',!puffLeft)
 
  if(score>best){best=score;try{localStorage.dignugBest=best}catch{}}
- for(let [s,v] of Object.entries({score,best,level,count:(total-remaining())+'/'+total}))$('#'+s).textContent=String(v).padStart(s==='level'?2:s==='count'?0:6,'0');
+ const available=total-eaten
+ $('#count').textContent=(available-remaining())+'/'+available
+ $('#score').textContent=score<0?'-'+String(-score).padStart(5,'0'):String(score).padStart(6,'0')
+ $('#best').textContent=String(best).padStart(6,'0')
+ $('#level').textContent=String(level).padStart(2,'0')
  goal()
  $('#hearts').setAttribute('aria-label',lives+' lives');[...$('#hearts').children].forEach((el,i)=>el.style.opacity=i<lives?1:.2)
 }
@@ -198,7 +202,7 @@ function flood(i,all=false){return floodMany([i],all)}
 function floodMany(q,all=false){const dist={};for(const i of q)dist[i]=0;for(let k=0;k<q.length;k++)for(let j of neighbors(q[k]))if(dist[j]===undefined&&(all||opened.has(j))){dist[j]=dist[q[k]]+1;q.push(j)}return dist}
 function setup(){
  seed=789*level;ground();opened=new Set([8,9,10,28]);stones=new Set();buds=new Set();bugs=[];p=actor(9);fx=[];held=[];queue=-1;elapsed=shield=crushed=0;puffLeft=true;shaking.clear();falling=[];state='ready';$('#msg').hidden=true
- shots=[];sprouts.clear();regrown.clear();hintTime=5;crushScore=0
+ shots=[];eaten=0;hintTime=5;crushScore=0
  const roster=[
    [3,3,'bud'],[15,4,'munch'],[8,9,'haze'],[15,9,'torch'],[2,8,'buzz'],
    [9,level>=15?7:4,'boss'],[6,3,'torch'],[12,8,'buzz'],[4,9,'haze']
@@ -239,7 +243,7 @@ function puff(){if(!puffLeft||!['ready','run'].includes(state))return;state='run
  b.stun=2.65;b.wind=0;b.delay=1
 }}
 function move(a,s,dt){let dx=X(a.to)-a.x,dy=Y(a.to)-a.y,r=Math.hypot(dx,dy);if(r<=s*dt){a.x=X(a.to);a.y=Y(a.to);a.i=a.to;return true}a.x+=dx*s*dt/r;a.y+=dy*s*dt/r}
-function pop(x,y,txt){fx.push({x,y,t:.75,max:.75,txt})}
+function pop(x,y,txt,color='#fff99d'){fx.push({x,y,t:.75,max:.75,txt,color})}
 function loseLife(cause){
  shots=[];for(const b of bugs){b.wind=0;b.delay=1}
  lives--;hud();beep(84,.42,'sawtooth')
@@ -287,10 +291,10 @@ function finish(){
  const result=['Clear +1,000   •   '+elapsed.toFixed(1)+'s',
    'Speed bonus +'+bonus.toLocaleString('en-US'),
    'Crushes '+crushed+'   •   +'+crushScore.toLocaleString('en-US'),
+   ...(eaten?['Munchie ate '+eaten+'   •   −'+(eaten*NUG_POINTS).toLocaleString('en-US')]:[]),
    'Total score '+score.toLocaleString('en-US')]
  dialog('STASH SECURED',result.join('\n'),'LEVEL '+(level+1));beep(990,.4)
 }
-// Automatic regrowth keeps every level finishable, even after the eater dies.
 function fireRange(){return Math.min(10,6+Math.floor((level-7)/4))}
 function sight(b){
  for(let d=0;d<4;d++){
@@ -311,9 +315,10 @@ function charge(b,dt){
    if(b.kind==='torch'){
      shots.push({x:b.x,y:b.y,dir:b.aim,remaining:fireRange()*32})
      b.delay=Math.max(1.65,3-(level-7)*.055);beep(155,.18,'sawtooth')
-   }else if(b.kind==='munch'){
-     buds.delete(b.meal);sprouts.set(b.meal,3);b.delay=4
-     pop(Math.max(36,Math.min(572,X(b.meal))),Y(b.meal),'CHOMP!')
+   }else if(b.kind==='munch'&&buds.delete(b.meal)){
+     eaten++;score-=NUG_POINTS;b.delay=4
+     pop(Math.max(36,Math.min(572,X(b.meal))),Y(b.meal),'-'+NUG_POINTS,'#ff8294')
+     b.meal=-1
      hud();beep(275,.13,'triangle')
    }
    return true
@@ -324,7 +329,7 @@ function charge(b,dt){
    if(aim>=0){b.aim=aim;b.wind=Math.max(.52,.85-.012*(level-7));beep(350,.13);return true}
  }
  if(b.kind==='munch'){
-   const meal=[b.i,...neighbors(b.i)].find(i=>buds.has(i)&&!regrown.has(i))
+   const meal=[b.i,...neighbors(b.i)].find(i=>buds.has(i))
    if(meal!==undefined){b.meal=meal;b.wind=1.15;return true}
  }
  return false
@@ -352,7 +357,7 @@ function chase(b,dist){
    // Look for an exposed nug or a tunnel cell next to one.
    if(!dist.food){
      const goal=new Set()
-     for(const i of buds)if(!regrown.has(i))for(const j of [i,...neighbors(i)])if(opened.has(j))goal.add(j)
+     for(const i of buds)for(const j of [i,...neighbors(i)])if(opened.has(j))goal.add(j)
      dist.food=floodMany([...goal])
    }
    if(dist.food[b.i]!==undefined)map=dist.food
@@ -381,10 +386,6 @@ function monsterSpeed(b){
  }
 }
 function stepMonsters(dt){
- for(const [i,left] of sprouts){
-   if(left>dt){sprouts.set(i,left-dt);continue}
-   sprouts.delete(i);buds.add(i);regrown.add(i);hud();beep(620,.11,'triangle')
- }
  const dist={}
  for(const b of bugs){
    b.stun=Math.max(0,b.stun-dt);if(b.stun)continue
@@ -405,7 +406,7 @@ function tick(dt,realSeconds=dt){
  let d=queue>=0?queue:held.at(-1);queue=-1;let i=adj(p.i,d);if(i>=0&&!stones.has(i)){p.dir=d;p.to=i;if(!opened.has(i)){opened.add(i);beep(65,.055,'triangle')}}
  }
  if(move(p,157,dt)){
- if(buds.delete(p.i)){score+=420;pop(p.x,p.y,'+420');beep(780,.18);setTimeout(()=>beep(1170,.14),80);hud()}
+ if(buds.delete(p.i)){score+=NUG_POINTS;pop(p.x,p.y,'+'+NUG_POINTS);beep(780,.18);setTimeout(()=>beep(1170,.14),80);hud()}
  if(!remaining()&&p.i===9){finish();return}
  }
  stepRocks(dt)
@@ -423,11 +424,6 @@ function draw(){
    if(warn)label('!',x,y-12,'#ffce5e')
  }
  for(let i of buds){let x=X(i),y=Y(i)+Math.round(Math.sin(time*3+i)*2);let g=c.createRadialGradient(x,y,0,x,y,23);g.addColorStop(0,'#ffe337aa');g.addColorStop(1,'#ffc82d00');box(x-23,y-23,46,46,g);sprite(nug,np,x,y);if(Math.sin(time*4+i)>.15){box(x+9,y-10,7,1,'white');box(x+12,y-13,1,7,'white')}}
- for(const [i,t] of sprouts){
-   const x=X(i),y=Y(i)
-   box(x-1,y,3,9,'#adf447');box(x-8,y-2,7,5,'#5acf53');box(x+1,y-4,7,5,'#86fd57')
-   label(Math.ceil(t),x,y-5,'#f9ffac')
- }
  paintAttacks()
  for(const b of bugs)paintMonster(b)
  if(!shield||state==='ready'||Math.sin(time*32)>0)sprite(miner,mp,p.x,p.y-1+(p.i===p.to?0:Math.round(Math.sin(time*29)*2)),2,p.dir===2)
@@ -440,7 +436,7 @@ function draw(){
    let u=1-f.t/f.max;c.globalAlpha=1-u
    for(let i=-3;i<=3;i++)box(f.x+9*i*u-2,f.y+5-18*Math.sin(Math.PI*u)*(1-Math.abs(i)*.15),5,4,i%2?'#d3b9c9':'#a788ad')
    c.globalAlpha=1
- }else if(f.ring){let u=1-f.t/f.max;c.globalAlpha=1-u;for(let j=0;j<26;j++){let t=j*6.28/26,r=106*Math.sqrt(u);c.fillStyle=j%2?'#eecdff':'#ab76f2';c.beginPath();c.arc(f.x+r*Math.cos(t),f.y+r*Math.sin(t),10+u*9,0,7);c.fill()}c.globalAlpha=1}else label(f.txt,f.x,f.y-15-28*(1-f.t/f.max),'#fff99d')}
+ }else if(f.ring){let u=1-f.t/f.max;c.globalAlpha=1-u;for(let j=0;j<26;j++){let t=j*6.28/26,r=106*Math.sqrt(u);c.fillStyle=j%2?'#eecdff':'#ab76f2';c.beginPath();c.arc(f.x+r*Math.cos(t),f.y+r*Math.sin(t),10+u*9,0,7);c.fill()}c.globalAlpha=1}else label(f.txt,f.x,f.y-15-28*(1-f.t/f.max),f.color)}
  }
 function label(s,x,y,col){c.font='bold 16px monospace';c.textAlign='center';c.lineWidth=4;c.strokeStyle=ink;c.strokeText(s,x,y);c.fillStyle=col;c.fillText(s,x,y)}
 function press(d){if(!['run','ready'].includes(state))return;state='run';held=held.filter(a=>a!==d);held.push(d);queue=d}
