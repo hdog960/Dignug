@@ -1,5 +1,5 @@
 const prefix = 'dignug-shell-';
-const version = prefix + 'v2';
+const version = prefix + 'v3';
 const url = path => new URL(path, self.registration.scope).href;
 const files = ['./index.html','./manifest.webmanifest','./apple-touch-icon.png','./icon-192.png','./icon-512.png'].map(url);
 

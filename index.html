@@ -39,10 +39,21 @@ body{--usable:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-botto
 #puff.used{color:#a392b6}
 #detail{white-space:pre-line;font-size:clamp(12px,2.2cqw,20px);line-height:1.52}
 @media(max-width:430px){.bar{padding:0 2%;font-size:clamp(13px,4cqw,16px)}.bar small{font-size:10px}#msg{gap:9px}}
+#guide:empty{display:none}
+#msg.paused{gap:1.2cqw;background:#10091bf5}
+#msg.paused h1{font-size:clamp(17px,4cqw,36px)}
+#guide{width:82cqw;max-width:590px;text-align:left}
+.entry{display:grid;grid-template-columns:9% 1fr auto;align-items:center;gap:2%;padding:.6cqw 0;font-size:clamp(11px,1.8cqw,17px);line-height:1.12;border-top:1px solid #69458480}
+.entry canvas{max-width:42px}.entry b{color:#ffde72}
+.entry span{font-family:system-ui,sans-serif;font-weight:500}.entry strong{font-family:monospace;font-size:1.1em}
+#msg.paused #again{padding:1.6cqw 6cqw}
+#goal{font-size:clamp(12px,1.75cqw,18px);line-height:1.1}
+@media(max-width:520px){.entry{grid-template-columns:7.6% 1fr auto;padding:.42cqw 0}#msg.paused{gap:3px}#msg.paused #again{font-size:14px;padding:5px 18px}}
+@media(max-width:380px){#guide{width:92cqw}.entry{font-size:10px}#msg.paused{gap:3px}#msg.paused #again{font-size:13px;padding:4px 16px}}
 </style></head>
 <body><main><header><div><small>BEST</small><span id="best">000000</span></div><canvas id="logo" width="230" height="52" aria-label="Dignug"></canvas><nav><button id="audio" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M2 8H7L13 3V21L7 16H2Z"/><path id="waves" d="M16 8Q20 12 16 16M19 4Q26 12 19 20" fill="none" stroke="currentColor" stroke-width="2"/></svg></button><button id="pause" aria-label="Pause or resume"><svg viewBox="0 0 24 24"><path d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg></button></nav></header>
 <section><div class="bar"><div class="group"><small>LEVEL</small><span id="level">01</span></div><div class="group"><small>SCORE</small><span id="score">000000</span></div><div class="group"><small>NUGS</small><span id="count">0/5</span></div><div class="group"><small>TIME</small><span id="clock">0.0s</span></div><div id="hearts" aria-label="3 lives"><i></i><i></i><i></i></div></div>
-<div id="world"><canvas id="screen" width="608" height="448" aria-label="Dig for glowing nugs and bring them back to the mint van"></canvas><div id="msg" hidden><h1></h1><div id="detail"></div><button id="again">RESUME</button></div></div></section>
+<div id="world"><canvas id="screen" width="608" height="448" aria-label="Dig for glowing nugs and bring them back to the mint van"></canvas><div id="msg" hidden><h1></h1><div id="detail"></div><div id="guide"></div><button id="again">RESUME</button></div></div></section>
 <footer><div class="group"><kbd>WASD</kbd> DIG</div><div id="goal">Grab all the nugs!</div><div id="puff"><kbd>SPACE</kbd> <span id="charge">PUFF ×1</span></div></footer>
 <div id="mobile"><div class="pad"><button data-dir="3" aria-label="Up">▲</button><button data-dir="2" aria-label="Left">◀</button><button data-dir="0" aria-label="Right">▶</button><button data-dir="1" aria-label="Down">▼</button></div><button id="blast">PUFF ×1</button></div></main>
 <script>
@@ -84,7 +95,85 @@ let opened,stones,buds,bugs,p,level=1,lives=3,score=0,best=0,total,state='ready'
 try{best=+localStorage.dignugBest||0}catch{}
 function beep(freq,length=.09,type='square'){if(!sound||!ac)return;let o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=freq;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.045,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+length);o.start();o.stop(ac.currentTime+length)}
 function unlock(){try{if(!ac)ac=new AudioContext();if(ac.state==='suspended')ac.resume()}catch{}}
-const CRUSH_POINTS=1000, CLEAR_POINTS=1000, WARNING=.55;
+// Each species has a distinct silhouette, even while stunned.
+const species={
+ bud:{name:'Bud Bug',level:1,points:1000,tip:'Chases through tunnels',art:bug,pal:bp},
+ munch:{name:'Munchie',level:3,points:1250,tip:'Eats nugs. They regrow in 3s.',pal:{k:ink,r:'#76dc31',h:'#e4ff69',d:'#148454',w:'#fffce1'},
+ art:['...kk...kk...','..khhk.khhk..','..krrkkkrrk..','..kwkkkkwwk..','.krwkkrrwkkk.','khrhrrrrrrrdk','khkkkkkkkkkrk','krkwwkkkwwkdk','krkkkkkkkkkdk','.kdrrrrrrrdk.','..kkddddkkk..','.krrkkkkrrrk.']},
+ haze:{name:'Haze Ghost',level:5,points:1500,tip:'Floats straight through dirt',pal:{k:'#341458',r:'#b169fc',h:'#f0b7ff',d:'#7d36e6',w:'#fbffab'},
+ art:['.....kkk.....','...kkhhhkk...','..khhrrrrrk..','.khrhrrrrrrk.','.khkrrrrrkrk.','.krwkkkkkwrk.','.krwwkkkwwdk.','khrdrkkkrdrdk','krrrdrdrdrdrk','.krdrdrdrddk.','.kdddkdkdddk.','.kdk.kdk.kdk.','..k...k...k..']},
+ torch:{name:'Torch Beetle',level:7,points:2000,tip:'Dodge the flashing fire lane',pal:{k:ink,r:'#ff8021',h:'#ffda38',d:'#c93529',w:'#fff9a3'},
+ art:['......r......','.....rh...r..','...rrhh..rr..','.r.rhwhrrhr..','.rrhwwhhhhr..','..kkhhhhkkk..','.krrkkkkrrrk.','khrwwkkkwwrdk','krdrwwkwwdrdk','kkddkkhkkddkk','k.kkkhwhkkk.k','.k.kkhhhkk.k.','kkk..kkk..kkk']},
+ buzz:{name:'Buzzkill',level:10,points:2500,tip:'Ignores Puff. Use a rock.',pal:{k:'#101538',r:'#268bff',h:'#79fbff',d:'#3b4cdb',w:'#fff'},
+ art:['k.....h.....k','khk..khk..khk','khhkkkkkkkhhk','.khkhrhhrkhk.','..krrrrrrrk..','.kwwkkkkkwwk.','.krwwkkkwwrk.','khkrrhhhrrkhk','khhkdrrrdkhhk','kkkkrhhhrkkkk','....kdddk....','.....khk.....','......k......']},
+ boss:{name:'The Weed Whacker',level:15,points:5000,tip:'Cuts new tunnels toward you',pal:{k:'#100e21',r:'#3d3856',h:'#afb4cd',d:'#fc3158',w:'#fff178',s:'#ffffff'},
+ art:['..k....kkk....k..','..hk..khshk..kh..','..khkkrrrrrkkhk..','..krrrrhhrrrrrk..','.krrrkkkkkkkrrrk.','.krkddkkkkkddkrk.','kkhkkwwdkdwwkkhkk','krhrrkkkkkkkrrhrk','khrrkkdddddkkrrhk','kkkrrkkkkkkkrrkkk','..kdkkhkhkhkkdk..','.krrkhshshshkrrk.','khhkkkhkhkhkkkhhk','..kkhkhkhkhkhkk..','....khkhkhkhk....']}
+}
+let crushScore=0, shots=[], sprouts=new Map(), regrown=new Set(), hintTime=0
+function monster(i,kind='bud'){
+ return {...actor(i),kind,delay:kind==='munch'?2.5:1,wind:0,aim:-1,meal:-1}
+}
+function paintMonster(b){
+ const type=species[b.kind||'bud'],x=b.x,y=b.y+Math.round(Math.sin(time*11+b.i)*1.4)
+ const pal=b.stun?{...type.pal,r:'#bda6e1',d:'#786189',h:'#fff'}:type.pal
+ if(b.kind==='haze'){
+   c.globalAlpha=.36
+   box(x-10,y+8,20,6,'#d797ff');box(x-6,y+13,12,3,'#ba88ff')
+   c.globalAlpha=1
+ }
+ if(b.kind==='boss'){
+   for(let j=-1;j<=1;j++)box(x-3+j*6+Math.floor(time*25)%4,y+13,3,3,'#ffe197')
+ }
+ sprite(type.art,pal,x,y)
+ if(b.stun)label('zZ',x,y-12,'#e9ccff')
+ else if(b.wind>0)label('!',x,y-14,'#fff773')
+}
+function paintAttacks(){
+ for(const b of bugs){
+   if(b.wind<=0||b.stun)continue
+   if(b.kind==='torch'){
+     const [dx,dy]=dirs[b.aim]
+     c.globalAlpha=.58+.34*Math.cos(28*b.wind)
+     for(let n=1;n<=fireRange();n++){
+       const i=ID(b.i%W+dx*n,Math.floor(b.i/W)+dy*n)
+       if(!opened.has(i)||b.i%W+dx*n<0||b.i%W+dx*n>=W)break
+       for(let a=-12;a<=12;a+=12)box(X(i)+dx*a-2,Y(i)+dy*a-2,5,5,'#ffba47')
+     }
+     c.globalAlpha=1
+   }else if(b.kind==='munch'&&buds.has(b.meal)){
+     const f=.55+.35*Math.cos(22*b.wind)
+     for(let t=0;t<f;t+=.11)box(b.x+(X(b.meal)-b.x)*t-2,b.y+(Y(b.meal)-b.y)*t-2,5,5,'#bcff54')
+   }
+ }
+ for(const f of shots){
+   const [dx,dy]=dirs[f.dir]
+   for(let k=3;k>=0;k--){
+     const radius=[4,6,5,3][k]
+     box(f.x-5*k*dx-radius,f.y-5*k*dy-radius,2*radius,2*radius,['#fff6a0','#ffbc22','#ff6923','#ef2749'][k])
+   }
+ }
+}
+function guide(){
+ const rows=Object.entries(species).filter(([,s])=>level>=s.level)
+ $('#guide').innerHTML=rows.map(([id,s])=>'<div class="entry"><canvas width="36" height="34" data-type="'+id+'"></canvas><span><strong style="color:'+s.pal.h+'">'+s.name+'</strong><br>'+s.tip+'</span><b>+'+s.points.toLocaleString('en-US')+'</b></div>').join('')
+ const old=c
+ for(const icon of document.querySelectorAll('#guide canvas')){
+   const s=species[icon.dataset.type];c=icon.getContext('2d');sprite(s.art,s.pal,18,17)
+ }
+ c=old
+}
+function remaining(){return buds.size+sprouts.size}
+function goal(){
+ const fresh=Object.values(species).find(s=>s.level===level)
+ const el=$('#goal')
+ el.style.color='#ffdf83'
+ if(!remaining())el.textContent='Get back to the van!'
+ else if(!buds.size)el.textContent='Wait for the sprouts!'
+ else if(fresh&&level>1&&hintTime>0){
+   el.textContent=fresh.name+' · '+fresh.tip;el.style.color=fresh.pal.h
+ }else el.textContent='Grab all the nugs!'
+}
+const CLEAR_POINTS=1000, WARNING=.55;
 let elapsed=0, puffLeft=true, crushed=0, shaking=new Map(), falling=[];
 function showClock(){
  const value=elapsed.toFixed(1)+'s';
@@ -98,18 +187,31 @@ function hud(){
  $('#puff').classList.toggle('used',!puffLeft)
 
  if(score>best){best=score;try{localStorage.dignugBest=best}catch{}}
- for(let [s,v] of Object.entries({score,best,level,count:(total-buds.size)+'/'+total}))$('#'+s).textContent=String(v).padStart(s==='level'?2:s==='count'?0:6,'0');
- $('#goal').textContent=buds.size?'Grab all the nugs!':'Get back to the van!';
+ for(let [s,v] of Object.entries({score,best,level,count:(total-remaining())+'/'+total}))$('#'+s).textContent=String(v).padStart(s==='level'?2:s==='count'?0:6,'0');
+ goal()
  $('#hearts').setAttribute('aria-label',lives+' lives');[...$('#hearts').children].forEach((el,i)=>el.style.opacity=i<lives?1:.2)
 }
 function actor(i){return {i,to:i,x:X(i),y:Y(i),dir:0,stun:0}}
 function adj(i,d){let x=i%W+dirs[d][0],y=Math.floor(i/W)+dirs[d][1];return x>=0&&x<W&&y>=0&&y<H?ID(x,y):-1}
 function neighbors(i){return dirs.map((_,d)=>adj(i,d)).filter(v=>v>=0&&!stones.has(v))}
-function flood(i,all=false){let q=[i],dist={[i]:0};for(let k=0;k<q.length;k++)for(let j of neighbors(q[k]))if(dist[j]===undefined&&(all||opened.has(j))){dist[j]=dist[q[k]]+1;q.push(j)}return dist}
+function flood(i,all=false){return floodMany([i],all)}
+function floodMany(q,all=false){const dist={};for(const i of q)dist[i]=0;for(let k=0;k<q.length;k++)for(let j of neighbors(q[k]))if(dist[j]===undefined&&(all||opened.has(j))){dist[j]=dist[q[k]]+1;q.push(j)}return dist}
 function setup(){
  seed=789*level;ground();opened=new Set([8,9,10,28]);stones=new Set();buds=new Set();bugs=[];p=actor(9);fx=[];held=[];queue=-1;elapsed=shield=crushed=0;puffLeft=true;shaking.clear();falling=[];state='ready';$('#msg').hidden=true
- let holes=[[3,3],[15,4],[8,9],[15,9],[2,8],[9,4]];
- for(let [x,y] of holes.slice(0,Math.min(6,3+Math.floor(level/2)))){if(level%2===0)x=18-x;let i=ID(x,y);bugs.push(actor(i));for(let j=-1;j<=1;j++)opened.add(i+j);opened.add(i+W)}
+ shots=[];sprouts.clear();regrown.clear();hintTime=5;crushScore=0
+ const roster=[
+   [3,3,'bud'],[15,4,'munch'],[8,9,'haze'],[15,9,'torch'],[2,8,'buzz'],
+   [9,level>=15?7:4,'boss'],[6,3,'torch'],[12,8,'buzz'],[4,9,'haze']
+ ]
+ const count=Math.min(6,3+Math.floor(level/2))+[18,23,28].filter(n=>level>=n).length
+ const cell=(x,y)=>ID(level%2===0?18-x:x,y)
+ for(const [x,y,type] of roster.slice(0,count)){
+   const i=cell(x,y),kind=level>=species[type].level?type:'bud'
+   bugs.push(monster(i,kind))
+   for(let j=-1;j<=1;j++)opened.add(i+j)
+   opened.add(i+W)
+   if(kind==='munch'){opened.add(cell(14,3));opened.add(cell(14,2))}
+ }
  let spots=[[1,1],[13,2],[5,6],[17,7],[3,10],[12,10],[9,5],[1,7],[17,1]];
  for(let [x,y] of spots.slice(0,Math.min(9,level+4))){if(level%2===0)x=18-x;buds.add(ID(x,y))}total=buds.size
  // Leave soil between the first rock and the bugs so the player can spring the trap.
@@ -122,16 +224,27 @@ function setup(){
  for(let n=0;n<200&&stones.size<Math.min(31,12+level*2);n++)placeStone(Math.floor(rand()*W*H))
  hud()
 }
-function dialog(title,detail,action){held=[];queue=-1;$('#msg').hidden=false;$('h1').textContent=title;$('#detail').textContent=detail;$('#again').textContent=action}
-function pause(){if(state==='paused'){state='ready';$('#msg').hidden=true}else if(['run','ready'].includes(state)){state='paused';dialog('PAUSED',(puffLeft?'One Puff left':'Puff used')+'  •  '+elapsed.toFixed(1)+'s\nDrop rocks on bugs for +1,000 each.','RESUME')}}
+function dialog(title,detail,action){$('#guide').innerHTML='';$('#msg').classList.toggle('paused',state==='paused');held=[];queue=-1;$('#msg').hidden=false;$('h1').textContent=title;$('#detail').textContent=detail;$('#again').textContent=action}
+function pause(){
+ if(state==='paused'){state='ready';$('#msg').hidden=true}
+ else if(['run','ready'].includes(state)){
+   state='paused'
+   dialog('PAUSED',(puffLeft?'One Puff left':'Puff used')+'  •  Crush points','RESUME')
+   guide()
+ }
+}
 function resume(){unlock();if(state==='paused')pause();else if(state==='lost'){score=0;lives=3;level=1;setup()}else if(state==='won'){level++;setup()}}
-function puff(){if(!puffLeft||!['ready','run'].includes(state))return;state='run';puffLeft=false;hud();beep(120,.35,'sawtooth');fx.push({x:p.x,y:p.y,t:.5,max:.5,ring:true});for(let b of bugs)if(Math.hypot(p.x-b.x,p.y-b.y)<=106){b.stun=2.65}}
+function puff(){if(!puffLeft||!['ready','run'].includes(state))return;state='run';puffLeft=false;hud();beep(120,.35,'sawtooth');fx.push({x:p.x,y:p.y,t:.5,max:.5,ring:true});for(let b of bugs)if(Math.hypot(p.x-b.x,p.y-b.y)<=106){
+ if(b.kind==='buzz'){pop(b.x,b.y,'IMMUNE');continue}
+ b.stun=2.65;b.wind=0;b.delay=1
+}}
 function move(a,s,dt){let dx=X(a.to)-a.x,dy=Y(a.to)-a.y,r=Math.hypot(dx,dy);if(r<=s*dt){a.x=X(a.to);a.y=Y(a.to);a.i=a.to;return true}a.x+=dx*s*dt/r;a.y+=dy*s*dt/r}
 function pop(x,y,txt){fx.push({x,y,t:.75,max:.75,txt})}
 function loseLife(cause){
+ shots=[];for(const b of bugs){b.wind=0;b.delay=1}
  lives--;hud();beep(84,.42,'sawtooth')
  if(!lives){state='lost';dialog(cause,'Score '+score+'  •  Level '+level,'TRY AGAIN');return}
- shield=2;p=actor(buds.size?9:28);held=[];queue=-1;state='ready';pop(p.x,p.y,'OUCH!')
+ shield=2;p=actor(remaining()?9:28);held=[];queue=-1;state='ready';pop(p.x,p.y,'OUCH!')
 }
 function stepRocks(dt){
  // A short wobble gives enough time to dig one space and step clear.
@@ -155,8 +268,9 @@ function stepRocks(dt){
    for(let n=bugs.length-1;n>=0;n--){
      const b=bugs[n]
      if(!touches(b))continue
-     bugs.splice(n,1);score+=CRUSH_POINTS;crushed++
-     pop(Math.max(36,Math.min(572,b.x)),b.y,'+'+CRUSH_POINTS);hud();beep(560,.18)
+     const points=species[b.kind||'bud'].points
+     bugs.splice(n,1);score+=points;crushScore+=points;crushed++
+     pop(Math.max(36,Math.min(572,b.x)),b.y,'+'+points);hud();beep(560,.18)
    }
    if(!shield&&touches(p))hit=true
    if(landed){
@@ -172,11 +286,119 @@ function finish(){
  score+=CLEAR_POINTS+bonus;hud();state='won'
  const result=['Clear +1,000   •   '+elapsed.toFixed(1)+'s',
    'Speed bonus +'+bonus.toLocaleString('en-US'),
-   'Crushes '+crushed+'   •   +'+(crushed*CRUSH_POINTS).toLocaleString('en-US'),
+   'Crushes '+crushed+'   •   +'+crushScore.toLocaleString('en-US'),
    'Total score '+score.toLocaleString('en-US')]
  dialog('STASH SECURED',result.join('\n'),'LEVEL '+(level+1));beep(990,.4)
 }
+// Automatic regrowth keeps every level finishable, even after the eater dies.
+function fireRange(){return Math.min(10,6+Math.floor((level-7)/4))}
+function sight(b){
+ for(let d=0;d<4;d++){
+   let i=b.i
+   for(let n=1;n<=fireRange();n++){
+     i=adj(i,d)
+     if(i<0||!opened.has(i))break
+     if(i===p.i||i===p.to)return d
+   }
+ }
+ return -1
+}
+function charge(b,dt){
+ if(b.wind>0){
+   b.wind=Math.max(0,b.wind-dt)
+   if(b.kind==='munch'&&!buds.has(b.meal)){b.wind=0;b.meal=-1;return false}
+   if(b.wind>0)return true
+   if(b.kind==='torch'){
+     shots.push({x:b.x,y:b.y,dir:b.aim,remaining:fireRange()*32})
+     b.delay=Math.max(1.65,3-(level-7)*.055);beep(155,.18,'sawtooth')
+   }else if(b.kind==='munch'){
+     buds.delete(b.meal);sprouts.set(b.meal,3);b.delay=4
+     pop(Math.max(36,Math.min(572,X(b.meal))),Y(b.meal),'CHOMP!')
+     hud();beep(275,.13,'triangle')
+   }
+   return true
+ }
+ if(b.delay>0||b.i!==b.to)return false
+ if(b.kind==='torch'){
+   const aim=sight(b)
+   if(aim>=0){b.aim=aim;b.wind=Math.max(.52,.85-.012*(level-7));beep(350,.13);return true}
+ }
+ if(b.kind==='munch'){
+   const meal=[b.i,...neighbors(b.i)].find(i=>buds.has(i)&&!regrown.has(i))
+   if(meal!==undefined){b.meal=meal;b.wind=1.15;return true}
+ }
+ return false
+}
+function moveFire(dt){
+ for(let n=shots.length-1;n>=0;n--){
+   const f=shots[n], [dx,dy]=dirs[f.dir]
+   let step=Math.min(f.remaining,dt*Math.min(290,195+level*3))
+   // Advance in small steps so a slow frame cannot skip a wall or the miner.
+   while(step>0){
+     const d=Math.min(4,step);step-=d;f.remaining-=d
+     f.x+=d*dx;f.y+=d*dy
+     const x=Math.floor(f.x/32),y=Math.floor((f.y-64)/32)
+     if(x<0||x>=W||y<0||y>=H||!opened.has(ID(x,y))){f.remaining=0;break}
+     if(!shield&&Math.hypot(f.x-p.x,f.y-p.y)<17){loseLife('TOASTED');return}
+   }
+   if(f.remaining<=0)shots.splice(n,1)
+ }
+}
+function chase(b,dist){
+ const through=b.kind==='boss'||b.kind==='haze'
+ let ns=neighbors(b.i).filter(i=>through||opened.has(i))
+ let map=through?(dist.soil??=flood(p.i,true)):(dist.tunnel??=flood(p.i))
+ if(b.kind==='munch'&&b.delay<=0){
+   // Look for an exposed nug or a tunnel cell next to one.
+   if(!dist.food){
+     const goal=new Set()
+     for(const i of buds)if(!regrown.has(i))for(const j of [i,...neighbors(i)])if(opened.has(j))goal.add(j)
+     dist.food=floodMany([...goal])
+   }
+   if(dist.food[b.i]!==undefined)map=dist.food
+ }
+ if(map[b.i]!==undefined){
+   ns.sort((a,z)=>map[a]-map[z])
+   b.to=ns[0]??b.i
+ }else{
+   const opts=ns.filter(i=>i!==b.last)
+   if(opts.length)ns=opts
+   b.to=ns[Math.floor(rand()*ns.length)]??b.i
+ }
+ b.last=b.i
+ b.cutting=b.kind==='boss'&&!opened.has(b.to)
+ if(b.cutting){opened.add(b.to);dist.tunnel=dist.food=null;beep(54,.085,'sawtooth')}
+}
+function monsterSpeed(b){
+ const base=level<10?57+level*7:Math.min(139,123+(level-10)*.8)
+ switch(b.kind){
+   case 'munch':return base*.82
+   case 'haze':return Math.min(77,46+(level-5)*1.45)
+   case 'torch':return base*.76
+   case 'buzz':return base
+   case 'boss':return b.cutting?Math.min(95,61+(level-15)*1.8):Math.min(127,97+(level-15)*1.5)
+   default:return base
+ }
+}
+function stepMonsters(dt){
+ for(const [i,left] of sprouts){
+   if(left>dt){sprouts.set(i,left-dt);continue}
+   sprouts.delete(i);buds.add(i);regrown.add(i);hud();beep(620,.11,'triangle')
+ }
+ const dist={}
+ for(const b of bugs){
+   b.stun=Math.max(0,b.stun-dt);if(b.stun)continue
+   b.delay=Math.max(0,(b.delay||0)-dt)
+   if(!charge(b,dt)){
+     if(b.i===b.to)chase(b,dist)
+     move(b,monsterSpeed(b),dt)
+   }
+   if(!shield&&Math.hypot(p.x-b.x,p.y-b.y)<(b.kind==='boss'?24:21)){loseLife('BUGGED OUT');return}
+ }
+ moveFire(dt)
+}
 function tick(dt,realSeconds=dt){
+ if(hintTime>0){hintTime-=dt;if(hintTime<=0)goal()}
  elapsed+=realSeconds;showClock()
  shield=Math.max(0,shield-dt);fx=fx.filter(f=>(f.t-=dt)>0)
  if(p.i===p.to&&(queue>=0||held.length)){
@@ -184,17 +406,11 @@ function tick(dt,realSeconds=dt){
  }
  if(move(p,157,dt)){
  if(buds.delete(p.i)){score+=420;pop(p.x,p.y,'+420');beep(780,.18);setTimeout(()=>beep(1170,.14),80);hud()}
- if(!buds.size&&p.i===9){finish();return}
+ if(!remaining()&&p.i===9){finish();return}
  }
  stepRocks(dt)
  if(state!=='run')return
- let dist;
- for(let b of bugs){
- b.stun=Math.max(0,b.stun-dt);if(b.stun)continue;
- if(b.i===b.to){dist??=flood(p.i);let ns=neighbors(b.i).filter(i=>opened.has(i));if(dist[b.i]!==undefined){ns.sort((a,z)=>dist[a]-dist[z]);b.to=ns[0]??b.i}else{let opts=ns.filter(i=>i!==b.last);if(!opts.length)opts=ns;b.to=opts[Math.floor(rand()*opts.length)]??b.i}b.last=b.i}
- move(b,Math.min(123,57+level*7),dt)
- if(!shield&&Math.hypot(p.x-b.x,p.y-b.y)<21){loseLife('BUGGED OUT');return}
- }
+ stepMonsters(dt)
 }
 const stoneColors={k:'#382039',g:'#a788ad',w:'#d3b9c9',h:'#806188',d:'#584161'}
 function draw(){
@@ -207,9 +423,15 @@ function draw(){
    if(warn)label('!',x,y-12,'#ffce5e')
  }
  for(let i of buds){let x=X(i),y=Y(i)+Math.round(Math.sin(time*3+i)*2);let g=c.createRadialGradient(x,y,0,x,y,23);g.addColorStop(0,'#ffe337aa');g.addColorStop(1,'#ffc82d00');box(x-23,y-23,46,46,g);sprite(nug,np,x,y);if(Math.sin(time*4+i)>.15){box(x+9,y-10,7,1,'white');box(x+12,y-13,1,7,'white')}}
- for(let b of bugs){sprite(bug,b.stun?{...bp,r:'#a588de',d:'#5a4797'}:bp,b.x,b.y+Math.round(Math.sin(time*12+b.i)),2);if(b.stun)label('zZ',b.x,b.y-12,'#e9ccff')}
+ for(const [i,t] of sprouts){
+   const x=X(i),y=Y(i)
+   box(x-1,y,3,9,'#adf447');box(x-8,y-2,7,5,'#5acf53');box(x+1,y-4,7,5,'#86fd57')
+   label(Math.ceil(t),x,y-5,'#f9ffac')
+ }
+ paintAttacks()
+ for(const b of bugs)paintMonster(b)
  if(!shield||state==='ready'||Math.sin(time*32)>0)sprite(miner,mp,p.x,p.y-1+(p.i===p.to?0:Math.round(Math.sin(time*29)*2)),2,p.dir===2)
- if(!buds.size){label('EXIT',304,19,'#e5ff6c');label('▼',304,41+Math.sin(time*5)*2,'#dcff60')}
+ if(!remaining()){label('EXIT',304,19,'#e5ff6c');label('▼',304,41+Math.sin(time*5)*2,'#dcff60')}
  for(const r of falling){
    box(r.x-8,r.y-22,2,10,'#ffde8c');box(r.x+7,r.y-18,2,6,'#ec9c69')
    sprite(rock,stoneColors,r.x,r.y)
